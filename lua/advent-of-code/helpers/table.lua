@@ -316,3 +316,16 @@ function table.windows(t, length)
 
   return s
 end
+
+--- @generic V, K
+--- @param t table<V, K>
+--- @return table<K, V>
+function table.switch(t)
+  local s = {}
+
+  for k, v in pairs(t) do
+    s[v] = k
+  end
+
+  return s
+end
