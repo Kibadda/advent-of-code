@@ -45,9 +45,9 @@ function _G.cycle(t)
   return iter, t, 0
 end
 
---- @generic T: table, V
---- @param t T
---- @return (fun(table: V[], i?: integer): integer, V), T, integer
+--- @generic K, V
+--- @param t table<K, V>
+--- @return (fun(): K, V), table<K, V>, integer
 function _G.spairs(t)
   local keys = {}
   for k in pairs(t) do
