@@ -1,0 +1,5 @@
+A is at 0,0
+X is at 2,0
+A is between B and C
+X is between B and E
+C is between X and E
