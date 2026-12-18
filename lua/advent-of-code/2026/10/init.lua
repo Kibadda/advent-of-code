@@ -1,5 +1,5 @@
 --- @class AOCDay202610: AOCDay
---- @field input { robots: Vector[], shelters: Vector[], grid: string[][] }[]
+--- @field input { robots: Vector[], shelters: Vector[], grid: string[][], distances: integer[][] }[]
 local M = require("advent-of-code.AOCDay"):new("2026", "10")
 
 --- @param lines string[]
@@ -8,6 +8,7 @@ function M:parse(lines)
     robots = {},
     shelters = {},
     grid = {},
+    distances = {},
   }
 
   for _, line in ipairs(lines) do
@@ -17,6 +18,7 @@ function M:parse(lines)
         robots = {},
         shelters = {},
         grid = {},
+        distances = {},
       }
     else
       table.insert(grid.grid, line:to_list())
@@ -64,104 +66,124 @@ function M:solver(robot, shelter, grid)
 end
 
 function M:solve1()
-  return table.reduce(self.input, 1, function(carry, grid)
+  return table.reduce(self.input, 1, function(carry, level)
     return carry
-      * table.reduce(grid.robots, 0, function(instructions, robot, i)
-        return instructions + self:solver(robot, grid.shelters[i], grid.grid)
+      * table.reduce(level.shelters, 0, function(distance, shelter, i)
+        treesearch {
+          depth = false,
+          start = { pos = shelter, steps = 0 },
+          --- @param current { pos: Vector, steps: integer }
+          exit = function(current)
+            level.distances[current.pos.x] = level.distances[current.pos.x] or {}
+            level.distances[current.pos.x][current.pos.y] = current.steps
+          end,
+          --- @param current { pos: Vector, steps: integer }
+          memoize = function(current)
+            return current.pos:string(), current.steps
+          end,
+          --- @param current { pos: Vector, steps: integer }
+          step = function(current)
+            local steps = {}
+
+            for _, pos in ipairs(current.pos:adjacent(4)) do
+              if level.grid[pos.x] and level.grid[pos.x][pos.y] ~= "#" then
+                table.insert(steps, {
+                  pos = pos,
+                  steps = current.steps + 1,
+                })
+              end
+            end
+
+            return steps
+          end,
+        }
+
+        return distance + level.distances[level.robots[i].x][level.robots[i].y]
       end)
   end)
 end
 
 function M:solve2()
-  return table.reduce({}, 1, function(carry, grid, key)
-    print("doing grid number: " .. key)
-    return carry
-      * treesearch {
-        depth = true,
-        bound = math.huge,
-        start = { robots = grid.robots, steps = 0 },
-        --- @param current { robots: Vector[], steps: integer }
-        compare = function(solution, current)
-          if current.steps < solution then
-            print(current.steps)
-            return current.steps
-          else
-            return solution
-          end
-        end,
-        --- @param current { robots: Vector[], steps: integer }
-        exit = function(current)
-          return table.reduce(current.robots, true, function(sheltered, robot, i)
-            return sheltered and robot == grid.shelters[i]
-          end)
-        end,
-        --- @param current { robots: Vector[], steps: integer }
-        memoize = function(current)
-          return table.concat(
-            table.map(current.robots, function(robot)
-              return robot:string()
-            end),
-            "-"
-          ),
-            current.steps
-        end,
-        --- @param current { robots: Vector[], steps: integer }
-        step = function(current, solution)
-          if
-            table.reduce(current.robots, 1, function(distance, robot, i)
-              return distance * self:solver(robot, grid.shelters[i], grid.grid)
-            end) >= solution
-          then
-            return {}
-          end
-          if current.steps >= solution then
-            return {}
-          end
+  return table.reduce(self.input, 1, function(carry, level)
+    local scores = {}
+    local pq = PriorityQueue(function(a, b)
+      if a[1] == b[1] then
+        return a[2] < b[2]
+      else
+        return a[1] < b[1]
+      end
+    end)
 
-          return {
-            {
-              robots = table.map(current.robots, function(robot)
-                if grid.grid[robot.x - 1][robot.y] ~= "#" then
-                  return V(robot.x - 1, robot.y)
-                else
-                  return V(robot.x, robot.y)
-                end
-              end),
-              steps = current.steps + 1,
-            },
-            {
-              robots = table.map(current.robots, function(robot)
-                if grid.grid[robot.x + 1][robot.y] ~= "#" then
-                  return V(robot.x + 1, robot.y)
-                else
-                  return V(robot.x, robot.y)
-                end
-              end),
-              steps = current.steps + 1,
-            },
-            {
-              robots = table.map(current.robots, function(robot)
-                if grid.grid[robot.x][robot.y + 1] ~= "#" then
-                  return V(robot.x, robot.y + 1)
-                else
-                  return V(robot.x, robot.y)
-                end
-              end),
-              steps = current.steps + 1,
-            },
-            {
-              robots = table.map(current.robots, function(robot)
-                if grid.grid[robot.x][robot.y - 1] ~= "#" then
-                  return V(robot.x, robot.y - 1)
-                else
-                  return V(robot.x, robot.y)
-                end
-              end),
-              steps = current.steps + 1,
-            },
-          }
-        end,
-      }
+    local function move(robots, dir)
+      return table.map(robots, function(robot)
+        local pos = robot + dir
+        if level.grid[pos.x] and level.grid[pos.x][pos.y] == "#" then
+          return robot
+        else
+          return pos
+        end
+      end)
+    end
+
+    local function heur(robots)
+      return table.reduce(robots, 0, function(distance, robot)
+        return math.max(distance, level.distances[robot.x][robot.y])
+      end)
+    end
+
+    local function key(robots)
+      return table.concat(
+        table.map(robots, function(robot)
+          return robot:string()
+        end),
+        "-"
+      )
+    end
+
+    local function astar()
+      local ok, robots, heuristic = pq:get()
+
+      if not ok then
+        return 0
+      end
+
+      local ckey = key(robots)
+
+      if
+        table.reduce(robots, true, function(finished, robot, i)
+          return finished and robot == level.shelters[i]
+        end)
+      then
+        return scores[ckey]
+      end
+
+      if heuristic[1] - heuristic[2] > scores[ckey] then
+        return astar()
+      end
+
+      local nscore = scores[ckey] + 1
+
+      for _, dir in ipairs { V(-1, 0), V(1, 0), V(0, -1), V(0, 1) } do
+        local n = move(robots, dir)
+        local k = key(n)
+
+        if not scores[k] or nscore < scores[k] then
+          scores[k] = nscore
+
+          local nheur = heur(n)
+          pq:insert(n, { nscore + nheur, nheur })
+        end
+      end
+
+      return astar()
+    end
+
+    local h = heur(level.robots)
+    scores[key(level.robots)] = 0
+    pq:insert(level.robots, { h, h })
+
+    local score = astar()
+    return carry * score
   end)
 end
 
