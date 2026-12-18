@@ -75,6 +75,7 @@ local AOCDay = {
     require "advent-of-code.helpers.md5"
     require "advent-of-code.helpers.json"
     require "advent-of-code.helpers.program"
+    require "advent-of-code.helpers.pqueue"
 
     return setmetatable({
       year = year,
